@@ -23,6 +23,7 @@
   padding: 0;
   user-select: none;
   -webkit-user-select: none;
+  touch-action: none;
 }
 
 body, html {
@@ -57,9 +58,9 @@ body, html {
 /* --- HUD DE JUEGO --- */
 #hud {
   position: absolute;
-  top: 20px;
-  left: 20px;
-  right: 20px;
+  top: max(20px, env(safe-area-inset-top));
+  left: max(20px, env(safe-area-inset-left));
+  right: max(20px, env(safe-area-inset-right));
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
@@ -207,11 +208,11 @@ body, html {
 .touch-area {
   position: absolute;
   pointer-events: auto;
-  bottom: 40px;
+  bottom: max(30px, env(safe-area-inset-bottom));
 }
 
 #joystick-area {
-  left: 40px;
+  left: max(40px, env(safe-area-inset-left));
   width: 130px;
   height: 130px;
   border-radius: 50%;
@@ -235,7 +236,7 @@ body, html {
 }
 
 #buttons-area {
-  right: 40px;
+  right: max(40px, env(safe-area-inset-right));
   display: grid;
   grid-template-areas: 
     ". jump"

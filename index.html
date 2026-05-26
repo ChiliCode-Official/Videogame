@@ -128,6 +128,29 @@
           .catch((err) => console.warn('Fallo al registrar el Service Worker', err));
       });
     }
+
+    // Prevenir zoom con gestos en iOS Safari (Bloquear Zoom del Navegador)
+    document.addEventListener('touchstart', (e) => {
+      if (e.touches.length > 1) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    let lastTouchEnd = 0;
+    document.addEventListener('touchend', (e) => {
+      const now = Date.now();
+      if (now - lastTouchEnd <= 300) {
+        // Bloquear doble toque solo si no es un botón o elemento interactivo
+        if (e.target.tagName !== 'BUTTON' && !e.target.closest('.hud-panel') && !e.target.closest('#context-prompt')) {
+          e.preventDefault();
+        }
+      }
+      lastTouchEnd = now;
+    }, { passive: false });
+
+    document.addEventListener('gesturestart', (e) => {
+      e.preventDefault();
+    });
   </script>
 </body>
 </html>

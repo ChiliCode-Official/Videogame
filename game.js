@@ -69,8 +69,11 @@ const game = {
   touch: {
     active: false,
     joystickActive: false,
+    joystickTouchId: null,
     joyStart: { x: 0, y: 0 },
-    joyDelta: { x: 0, y: 0 }
+    joyDelta: { x: 0, y: 0 },
+    camTouchId: null,
+    camStart: { x: 0, y: 0 }
   },
   
   // Sonido
@@ -1067,10 +1070,31 @@ function initInput() {
     game.keys[e.code] = false;
   });
   
-  // Mouse lock para cámara libre en escritorio
+  // --- CONTROLES DE CÁMARA ESTILO ROBLOX (ESCRITORIO) ---
+  let isRightMouseDown = false;
   const container = game.dom.container;
-  container.addEventListener('click', () => {
-    if (!game.touch.active && !game.won) {
+  
+  // Desactivar menú contextual para poder arrastrar con botón derecho
+  window.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+  });
+  
+  window.addEventListener('mousedown', (e) => {
+    if (e.button === 2 && !game.won) {
+      isRightMouseDown = true;
+      e.preventDefault();
+    }
+  });
+  
+  window.addEventListener('mouseup', (e) => {
+    if (e.button === 2) {
+      isRightMouseDown = false;
+    }
+  });
+  
+  // Opcional: Bloqueo de puntero tradicional al hacer click en el canvas (si no es táctil)
+  container.addEventListener('click', (e) => {
+    if (!game.touch.active && !game.won && e.target.tagName !== 'BUTTON' && !e.target.closest('#hud')) {
       container.requestPointerLock();
     }
   });
@@ -1080,73 +1104,118 @@ function initInput() {
   });
   
   window.addEventListener('mousemove', (e) => {
-    if (game.mouse.locked) {
+    if (game.mouse.locked || isRightMouseDown) {
       game.camera.yaw -= e.movementX * game.mouse.sensitivity;
       game.camera.pitch -= e.movementY * game.mouse.sensitivity;
-      // Límites verticales
-      game.camera.pitch = Math.max(-Math.PI / 4, Math.min(Math.PI / 8, game.camera.pitch));
+      // Límites verticales ampliados para ver todo el entorno
+      game.camera.pitch = Math.max(-Math.PI / 3, Math.min(Math.PI / 3, game.camera.pitch));
     }
   });
   
-  // Detección táctil para móviles
+  // --- CONTROLES MULTITÁCTILES ESTILO ROBLOX (MÓVIL) ---
+  const joyArea = document.getElementById('joystick-area');
+  const joyKnob = document.getElementById('joystick-knob');
+  
   window.addEventListener('touchstart', (e) => {
+    // Activar controles móviles al primer toque detectado
     if (!game.touch.active) {
       game.touch.active = true;
       document.getElementById('touch-controls').style.display = 'block';
     }
-  });
-  
-  // Joystick virtual
-  const joyArea = document.getElementById('joystick-area');
-  const joyKnob = document.getElementById('joystick-knob');
-  
-  joyArea.addEventListener('touchstart', (e) => {
-    const touch = e.touches[0];
-    const rect = joyArea.getBoundingClientRect();
-    game.touch.joyStart.x = touch.clientX;
-    game.touch.joyStart.y = touch.clientY;
-    game.touch.joystickActive = true;
-  });
+    
+    // Procesar cada nuevo toque de forma independiente (Multitouch)
+    for (let touch of e.changedTouches) {
+      const target = touch.target;
+      
+      // 1. Toque sobre el Joystick
+      if (target.closest('#joystick-area') || target === joyArea || target === joyKnob) {
+        if (!game.touch.joystickActive) {
+          game.touch.joystickActive = true;
+          game.touch.joystickTouchId = touch.identifier;
+          game.touch.joyStart.x = touch.clientX;
+          game.touch.joyStart.y = touch.clientY;
+        }
+      }
+      // 2. Ignorar si es un botón de acción (tienen sus propios eventos específicos)
+      else if (target.closest('#buttons-area') || target.tagName === 'BUTTON' || target.closest('#hud')) {
+        continue;
+      }
+      // 3. Toque en área vacía: Rotación de Cámara (Roblox Swipe)
+      else {
+        if (game.touch.camTouchId === null) {
+          game.touch.camTouchId = touch.identifier;
+          game.touch.camStart.x = touch.clientX;
+          game.touch.camStart.y = touch.clientY;
+        }
+      }
+    }
+  }, { passive: false });
   
   window.addEventListener('touchmove', (e) => {
-    if (!game.touch.joystickActive) return;
-    
-    const touch = [...e.touches].find(t => t.identifier === e.touches[0].identifier);
-    if (!touch) return;
-    
-    const dx = touch.clientX - game.touch.joyStart.x;
-    const dy = touch.clientY - game.touch.joyStart.y;
-    const maxDist = 50;
-    const dist = Math.sqrt(dx*dx + dy*dy);
-    
-    if (dist < maxDist) {
-      game.touch.joyDelta.x = dx / maxDist;
-      game.touch.joyDelta.y = dy / maxDist;
-      joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-    } else {
-      const angle = Math.atan2(dy, dx);
-      game.touch.joyDelta.x = Math.cos(angle);
-      game.touch.joyDelta.y = Math.sin(angle);
-      joyKnob.style.transform = `translate(${Math.cos(angle)*maxDist}px, ${Math.sin(angle)*maxDist}px)`;
+    for (let touch of e.changedTouches) {
+      // 1. Mover el Joystick
+      if (game.touch.joystickActive && touch.identifier === game.touch.joystickTouchId) {
+        const dx = touch.clientX - game.touch.joyStart.x;
+        const dy = touch.clientY - game.touch.joyStart.y;
+        const maxDist = 50;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        
+        if (dist < maxDist) {
+          game.touch.joyDelta.x = dx / maxDist;
+          game.touch.joyDelta.y = dy / maxDist;
+          joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        } else {
+          const angle = Math.atan2(dy, dx);
+          game.touch.joyDelta.x = Math.cos(angle);
+          game.touch.joyDelta.y = Math.sin(angle);
+          joyKnob.style.transform = `translate(${Math.cos(angle)*maxDist}px, ${Math.sin(angle)*maxDist}px)`;
+        }
+      }
+      // 2. Mover la Cámara (Roblox Swipe)
+      else if (touch.identifier === game.touch.camTouchId) {
+        const dx = touch.clientX - game.touch.camStart.x;
+        const dy = touch.clientY - game.touch.camStart.y;
+        
+        // Rotar cámara en yaw (horizontal) y pitch (vertical)
+        game.camera.yaw -= dx * 0.006;
+        game.camera.pitch -= dy * 0.006;
+        // Limitar rotación arriba/abajo
+        game.camera.pitch = Math.max(-Math.PI / 3, Math.min(Math.PI / 3, game.camera.pitch));
+        
+        // Actualizar última posición táctil
+        game.touch.camStart.x = touch.clientX;
+        game.touch.camStart.y = touch.clientY;
+      }
     }
-  });
+  }, { passive: false });
   
-  const endJoystick = () => {
-    game.touch.joystickActive = false;
-    game.touch.joyDelta.x = 0;
-    game.touch.joyDelta.y = 0;
-    joyKnob.style.transform = `translate(0px, 0px)`;
+  const handleTouchEnd = (e) => {
+    for (let touch of e.changedTouches) {
+      // Finalizar Joystick
+      if (game.touch.joystickActive && touch.identifier === game.touch.joystickTouchId) {
+        game.touch.joystickActive = false;
+        game.touch.joystickTouchId = null;
+        game.touch.joyDelta.x = 0;
+        game.touch.joyDelta.y = 0;
+        joyKnob.style.transform = `translate(0px, 0px)`;
+      }
+      // Finalizar Cámara
+      if (touch.identifier === game.touch.camTouchId) {
+        game.touch.camTouchId = null;
+      }
+    }
   };
   
-  joyArea.addEventListener('touchend', endJoystick);
-  joyArea.addEventListener('touchcancel', endJoystick);
+  window.addEventListener('touchend', handleTouchEnd);
+  window.addEventListener('touchcancel', handleTouchEnd);
   
-  // Configuración de botones táctiles
+  // Configuración de botones táctiles (Acción)
   document.getElementById('touch-jump').addEventListener('touchstart', (e) => {
     e.preventDefault();
     game.keys['Space'] = true;
   });
-  document.getElementById('touch-jump').addEventListener('touchend', () => {
+  document.getElementById('touch-jump').addEventListener('touchend', (e) => {
+    e.preventDefault();
     game.keys['Space'] = false;
   });
   
@@ -1181,10 +1250,13 @@ function initInput() {
     tryBuyProperty();
   });
   
-  // Ratón lanza el maletín en PC
+  // Click izquierdo del ratón lanza el maletín si está en pantalla bloqueada o si no está usando clic derecho
   window.addEventListener('mousedown', (e) => {
-    if (game.mouse.locked && e.button === 0 && !game.won) {
-      throwBriefcase();
+    if (e.button === 0 && !game.won && !isRightMouseDown && !game.touch.active) {
+      // Solo disparar si no es un botón ni HUD
+      if (e.target.tagName !== 'BUTTON' && !e.target.closest('#hud')) {
+        throwBriefcase();
+      }
     }
   });
 }
