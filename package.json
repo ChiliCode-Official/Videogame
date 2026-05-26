@@ -1,0 +1,19 @@
+{
+  "name": "leonardo-vance-venture-ventures",
+  "version": "1.0.0",
+  "description": "Videojuego 3D de plataformas de mundo abierto y gestión financiera",
+  "main": "index.html",
+  "scripts": {
+    "start": "npx http-server -p 8080",
+    "dev": "npx http-server -p 8080"
+  },
+  "keywords": [
+    "threejs",
+    "pwa",
+    "game",
+    "3d",
+    "platformer"
+  ],
+  "author": "Leonardo Vance Dev Team",
+  "license": "MIT"
+}
